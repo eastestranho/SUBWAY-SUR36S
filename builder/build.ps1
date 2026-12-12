@@ -1,5 +1,5 @@
 # SUBWAY SUR36S builder (Windows). Takes your APK from apk\ and makes result\ (the port folder and
-# PortMaster's launcher), for dArkOS (and its variants) or Arch R (beta).
+# PortMaster's launcher), for dArkOS (and its variants) or Arch R.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
@@ -16,7 +16,7 @@ Write-Host "  APK: $($apk.Name)  ($([math]::Round($apk.Length / 1MB, 1)) MB)"
 Write-Host ''
 Write-Host '  Build for:'
 Write-Host '    1) dArkOS (and its variants: dArkOSRE, ...)'
-Write-Host '    2) Arch R (and Arch-based systems)  [BETA: not tested on a console yet]'
+Write-Host '    2) Arch R (and Arch-based systems)'
 Write-Host ''
 $choice = if ($env:SS_BUILD_FOR) { $env:SS_BUILD_FOR } else { '' }
 while ($choice -ne '1' -and $choice -ne '2') { $choice = (Read-Host '  Choose 1 or 2').Trim() }
@@ -56,6 +56,6 @@ $json = "{`n  `"package`": `"com.kiloo.subwaysurf`",`n  `"version_code`": 132,`n
 [System.IO.File]::WriteAllText((Join-Path $game '.ready'), '', $utf8)
 
 Write-Host ''
-Write-Host "  Done: result\ is ready for $(if ($platform -eq 'darkos') { 'dArkOS' } else { 'Arch R (BETA)' })."
+Write-Host "  Done: result\ is ready for $(if ($platform -eq 'darkos') { 'dArkOS' } else { 'Arch R' })."
 Write-Host '  Copy everything inside result\ ("Subway Surfers.sh" and the subwaysurf folder) to the ports'
 Write-Host '  folder of your SD card (for example EASYROMS\ports or roms/ports), then start it from Ports.'

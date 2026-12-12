@@ -1,6 +1,6 @@
 #!/bin/bash
 # SUBWAY SUR36S builder (Linux/macOS). Takes your APK from apk/ and makes result/ (the port folder and
-# PortMaster's launcher), for dArkOS (and its variants) or Arch R (beta).
+# PortMaster's launcher), for dArkOS (and its variants) or Arch R.
 set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 WANT=3e5a7b7059fa148333d92bf55437145a96c11f61158d85c769e5e55c2936c417
@@ -14,7 +14,7 @@ echo "  APK: $(basename "$APK")"
 echo
 echo "  Build for:"
 echo "    1) dArkOS (and its variants: dArkOSRE, ...)"
-echo "    2) Arch R (and Arch-based systems)  [BETA: not tested on a console yet]"
+echo "    2) Arch R (and Arch-based systems)"
 echo
 CHOICE="${SS_BUILD_FOR:-}"
 while [ "$CHOICE" != 1 ] && [ "$CHOICE" != 2 ]; do read -r -p "  Choose 1 or 2: " CHOICE; done
@@ -69,7 +69,7 @@ echo "$PLATFORM" > "$GAME/platform.txt"
 touch "$GAME/.ready"
 chmod +x "$RESULT/Subway Surfers.sh" "$GAME/ua_host" "$GAME"/*.sh "$GAME"/tools/* 2>/dev/null || true
 echo
-[ "$PLATFORM" = darkos ] && NAME=dArkOS || NAME="Arch R (BETA)"
+[ "$PLATFORM" = darkos ] && NAME=dArkOS || NAME="Arch R"
 echo "  Done: result/ is ready for $NAME."
 echo "  Copy everything inside result/ (\"Subway Surfers.sh\" and the subwaysurf folder) to the ports"
 echo "  folder of your SD card (for example EASYROMS/ports or roms/ports), then start it from Ports."

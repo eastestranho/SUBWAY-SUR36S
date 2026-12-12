@@ -10,7 +10,7 @@ SS_ARMHF_LIBDIR="${SS_ARMHF_LIBDIR#:}"
 # --- GPU. dArkOS: the 32-bit libEGL.so.1 is the generic one (glvnd), not the Mali driver, so a folder
 # in /tmp (tmpfs takes symlinks; the card may be exFAT) gets libEGL/libGLESv2 links to the 32-bit Mali
 # blob and goes first in LD_LIBRARY_PATH.
-# Arch R (beta): ROCKNIX-based systems use the system's own GL driver (Mesa), so nothing is redirected
+# Arch R: ROCKNIX-based systems use the system's own GL driver (Mesa), so nothing is redirected
 # unless a Mali blob is named with SS_MALI_OVERRIDE in port.env.
 SS_MALI=""
 if [ "$SS_PLATFORM" != archr ]; then

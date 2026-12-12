@@ -4,6 +4,7 @@
 
 First stable release. Everything since v0.1 beta:
 
+- Arch R is no longer beta: a friend tested the Arch R build, including on a higher-resolution screen, and it works.
 - Button icons and taps follow the game's real buttons (front screen, game over, Save me, pause, the run's pause button),
   so they land in the right place at any screen size; the old 640x480 positions stay as a fallback.
 - Battery Saver in the game's own Settings, above Privacy Policy, with its own icon: A switches 30/45 fps at once,

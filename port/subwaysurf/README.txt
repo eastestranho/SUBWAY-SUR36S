@@ -1,7 +1,7 @@
 SUBWAY SUR36S - Subway Surfers 1.78 on the R36S (PortMaster)
 =============================================================
 
-Made for the R36S; also runs on compatible handhelds with dArkOS (or a variant) or Arch R (beta).
+Made for the R36S; also runs on compatible handhelds with dArkOS (or a variant) or Arch R.
 
 What it is: the Unity Android player inside your own APK (libunity.so 5.5.1f1, Mono, armeabi-v7a)
 running natively on the handheld's 32-bit (armhf) Linux userland, through "ua_host" from the
@@ -41,9 +41,9 @@ OPTIONS (port.env, optional)
 To reinstall from an APK: delete ports/subwaysurf/.ready and put the APK in gamedata/.
 
 PLATFORM
-  platform.txt says which system this folder was built for: darkos, or archr (BETA).
+  platform.txt says which system this folder was built for: darkos, or archr.
   Arch R: needs the system's 32-bit (armhf) libraries; the launcher finds the 32-bit loader in
-  /usr/lib32 when /lib has none. Not tested on a console yet: send logs/log.txt if it fails.
+  /usr/lib32 when /lib has none. Tested by a friend, including on a higher-resolution screen: send logs/log.txt if it fails.
 
 FILES
   ua_host          loader + fake Android/JNI (portmaster-unity, armhf, glibc 2.36), with this port's

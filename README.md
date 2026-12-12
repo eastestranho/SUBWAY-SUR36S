@@ -4,7 +4,7 @@ Subway Surfers 1.78 running natively on the **R36S** through PortMaster, with fu
 no touch screen and no mouse needed.
 
 Made for the R36S, it also runs on compatible devices (R36S clones and similar handhelds) with
-**dArkOS or one of its variants**, or with **Arch R (beta)**.
+**dArkOS or one of its variants**, or with **Arch R**.
 
 > Unofficial fan port, made by a fan who wanted to play this game on a handheld. Not affiliated with,
 > endorsed by or connected to SYBO or Kiloo. This project does not support piracy: **no game files are
@@ -16,7 +16,7 @@ Made for the R36S, it also runs on compatible devices (R36S clones and similar h
 | System | Status |
 | --- | --- |
 | dArkOS and its variants (dArkOSRE, ...) | Works (tested on an R36S, 640x480) |
-| Arch R and Arch-based systems | **BETA**: not tested on a console yet |
+| Arch R and Arch-based systems | Works (tested by a friend, including on a higher-resolution screen) |
 
 ## What you need
 
@@ -32,7 +32,7 @@ Made for the R36S, it also runs on compatible devices (R36S clones and similar h
 2. Run the builder:
    - Windows: double-click `build.cmd`.
    - Linux/macOS: `bash build.sh` (needs `unzip` or `python3`).
-3. Choose **1** for dArkOS or **2** for Arch R (beta).
+3. Choose **1** for dArkOS or **2** for Arch R.
 4. When it finishes, a `result` folder appears with `Subway Surfers.sh` and the `subwaysurf` folder.
    Copy both to the `ports` folder of your SD card (for example `EASYROMS/ports` or `roms/ports`).
 5. On the handheld, start **Subway Surfers** from Ports. The first start takes longer.
