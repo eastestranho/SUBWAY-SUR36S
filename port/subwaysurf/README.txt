@@ -1,5 +1,7 @@
-SUBWAY SUR36S - Subway Surfers 1.78 on R36S handhelds (PortMaster)
-==================================================================
+SUBWAY SUR36S - Subway Surfers 1.78 on the R36S (PortMaster)
+=============================================================
+
+Made for the R36S; also runs on compatible handhelds with dArkOS (or a variant) or Arch R (beta).
 
 What it is: the Unity Android player inside your own APK (libunity.so 5.5.1f1, Mono, armeabi-v7a)
 running natively on the handheld's 32-bit (armhf) Linux userland, through "ua_host" from the

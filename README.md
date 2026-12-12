@@ -1,7 +1,10 @@
 # SUBWAY SUR36S (v1.0)
 
-Subway Surfers 1.78 running natively on R36S handhelds (and clones) through PortMaster, with full
-console controls: no touch screen and no mouse needed.
+Subway Surfers 1.78 running natively on the **R36S** through PortMaster, with full console controls:
+no touch screen and no mouse needed.
+
+Made for the R36S, it also runs on compatible devices (R36S clones and similar handhelds) with
+**dArkOS or one of its variants**, or with **Arch R (beta)**.
 
 > Unofficial fan port, made by a fan who wanted to play this game on a handheld. Not affiliated with,
 > endorsed by or connected to SYBO or Kiloo. This project does not support piracy: **no game files are

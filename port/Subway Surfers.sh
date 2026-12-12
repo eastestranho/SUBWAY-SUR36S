@@ -1,7 +1,8 @@
 #!/bin/bash
 # PORTMASTER: subwaysurf.zip, Subway Surfers.sh
 # SUBWAY SUR36S: Subway Surfers 1.78 (Android, Unity 5.5.1 Mono, armeabi-v7a) running natively on the
-# R36S through ua_host from portmaster-unity (MIT). Bring your own APK: nothing from the game ships here.
+# R36S (and compatible handhelds on dArkOS or its variants, or Arch R in beta) through ua_host from
+# portmaster-unity (MIT). Bring your own APK: nothing from the game ships here.
 
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ -d "/opt/system/Tools/PortMaster/" ]; then
