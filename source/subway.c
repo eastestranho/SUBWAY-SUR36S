@@ -36,6 +36,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <unistd.h>
 
 enum { M_NONE, M_RUN, M_PAUSE, M_FRONT, M_QUIT, M_CELEB, M_GAMEOVER, M_OTHER, M_SAVEME, M_BOOSTS, M_PRIZES, M_CLOSE, M_NAV };
 static const char *mode_name[] = { "none", "run", "pause", "front", "quit", "celebrate", "gameover", "other", "saveme", "boosts", "prizes", "close", "menu" };
@@ -599,7 +600,19 @@ static void do_action(int a)
 static void boosts_tick(int fresh);
 static void pause_tick(int fresh);
 static void front_icons(int fresh);
+static void *ofield(void *obj, void *f);
+static void *f_fs_start, *f_fs_me, *f_fs_shop, *f_fs_settings;
+static void gameover_tick(int fresh);
+static void saveme_tick(int fresh);
+static void saver_init(void);
+static float ft_r[4][4], go_r[3][4], pb_r[4];
+static int ft_has[4], go_has[3], pb_has;
+static void tap_center(const float *r) { pointer_tap((r[0] + r[2]) / 2 / scr_w, (r[1] + r[3]) / 2 / scr_h); }
 static void tutorial_texts(void);
+static int rect_of_comp(void *comp, float *r);
+static void resolve_b19(void *img, void *ue);
+static void pb_measure(void);
+static void *f_ig_pause;
 static void privacy_keep(void);
 static void run_tick(int fresh);
 static int pw_on[2];
@@ -693,12 +706,12 @@ static void subway_frame2(void)
     snprintf(g_popup, sizeof g_popup, "%s", popup);
     snprintf(g_top, sizeof g_top, "%s", top);
     misc_tick(mode, top);
-    if (mode == M_GAMEOVER) icons_gameover();
+    if (mode == M_GAMEOVER) gameover_tick(mode != g_mode);
     else if (mode == M_QUIT) { static double tq; if (mode != g_mode || t - tq > 0.5) { tq = t; icons_quit(cached_screen("QuitApplicationPopup")); } }
     else if (mode == M_FRONT) front_icons(mode != g_mode);
     else if (mode == M_PAUSE) pause_tick(mode != g_mode);
-    else if (mode == M_RUN) { if (mode != g_mode) tutorial_texts(); run_tick(mode != g_mode); }
-    else if (mode == M_SAVEME) { static double tsm; if (mode != g_mode || t - tsm > 0.5) { tsm = t; icons_saveme(); } }
+    else if (mode == M_RUN) { if (mode != g_mode) { pb_measure(); tutorial_texts(); } run_tick(mode != g_mode); }
+    else if (mode == M_SAVEME) saveme_tick(mode != g_mode);
     else if (mode == M_BOOSTS) boosts_tick(mode != g_mode);
     else if (mode == M_NAV) { const char *nm = popup[0] ? popup : top; nav_tick(mode != g_mode || strcmp(nm, g_navname), nm); }
     else n_icons = 0;
@@ -728,8 +741,8 @@ int subway_key(int keycode, int down)
     case UP_KEYCODE_BUTTON_START:
         take = 1;
         fprintf(stderr, "[subway] Start (%s)\n", mode_name[mode]);
-        if (mode == M_PAUSE) { pointer_tap(resume_x, resume_y); pointer_request(0); }
-        else if (mode == M_RUN) pointer_tap(pause_x, pause_y);
+        if (mode == M_PAUSE) { if (pz_has[0]) tap_center(pz_r[0]); else pointer_tap(resume_x, resume_y); pointer_request(0); }
+        else if (mode == M_RUN) { if (pb_has) tap_center(pb_r); else pointer_tap(pause_x, pause_y); }
         else if (mode == M_FRONT) act = ACT_QUIT_OPEN;
         else if (mode == M_QUIT) act = ACT_NO;
         break;
@@ -737,15 +750,15 @@ int subway_key(int keycode, int down)
         if (mouse) break;
         if (mode == M_BOOSTS) { take = 1; act = ACT_B_A; break; }
         if (mode == M_NAV) { take = 1; act = ACT_GN_A; break; }
-        if (mode == M_FRONT) { take = 1; pointer_tap(0.5f, 0.6f); fprintf(stderr, "[subway] A: play\n"); }
+        if (mode == M_FRONT) { take = 1; if (ft_has[0]) tap_center(ft_r[0]); else pointer_tap(0.5f, 0.6f); fprintf(stderr, "[subway] A: play\n"); }
         else if (mode == M_PAUSE)
         {
             take = 1;
-            if (pz_has[0]) pointer_tap((pz_r[0][0] + pz_r[0][2]) / 2 / scr_w, (pz_r[0][1] + pz_r[0][3]) / 2 / scr_h);
+            if (pz_has[0]) tap_center(pz_r[0]);
             else pointer_tap(resume_x, resume_y);
             fprintf(stderr, "[subway] A: resume\n");
         }
-        else if (mode == M_GAMEOVER) { take = 1; pointer_tap(400 / 640.f, 437 / 480.f); fprintf(stderr, "[subway] A: Play\n"); }
+        else if (mode == M_GAMEOVER) { take = 1; if (go_has[0]) tap_center(go_r[0]); else pointer_tap(400 / 640.f, 437 / 480.f); fprintf(stderr, "[subway] A: Play\n"); }
         else if (mode == M_CELEB) { take = 1; act = ACT_CELEB; }
         else if (mode == M_QUIT) { take = 1; act = ACT_YES; }
         break;
@@ -754,7 +767,7 @@ int subway_key(int keycode, int down)
         if (mode == M_BOOSTS || mode == M_PRIZES || mode == M_CLOSE) { take = 1; act = ACT_CLOSE; break; }
         if (mode == M_SAVEME) { take = 1; act = ACT_SKIP_REVIVE; break; }
         if (mode == M_NAV) { take = 1; act = ACT_GN_B; break; }
-        if (mode == M_GAMEOVER) { take = 1; pointer_tap(205 / 640.f, 437 / 480.f); fprintf(stderr, "[subway] B: Home\n"); }
+        if (mode == M_GAMEOVER) { take = 1; if (go_has[1]) tap_center(go_r[1]); else pointer_tap(205 / 640.f, 437 / 480.f); fprintf(stderr, "[subway] B: Home\n"); }
         else if (mode == M_PAUSE && pz_has[1]) { take = 1; pointer_tap((pz_r[1][0] + pz_r[1][2]) / 2 / scr_w, (pz_r[1][1] + pz_r[1][3]) / 2 / scr_h); fprintf(stderr, "[subway] B: home\n"); }
         else if (mode == M_RUN && pw_on[1]) { take = 1; act = ACT_PW2; }
         else if (mode == M_QUIT) { take = 1; act = ACT_NO; }
@@ -762,7 +775,7 @@ int subway_key(int keycode, int down)
     case UP_KEYCODE_BUTTON_X:
         if (mode == M_SAVEME) { take = 1; act = ACT_REVIVE; }
         else if (mode == M_BOOSTS) { take = 1; act = ACT_B_X; }
-        else if (mode == M_FRONT && !mouse) { take = 1; pointer_tap(583 / 640.f, 440 / 480.f); fprintf(stderr, "[subway] X: shop\n"); }
+        else if (mode == M_FRONT && !mouse) { take = 1; if (ft_has[2]) tap_center(ft_r[2]); else pointer_tap(583 / 640.f, 440 / 480.f); fprintf(stderr, "[subway] X: shop\n"); }
         break;
     case UP_KEYCODE_DPAD_UP: case UP_KEYCODE_DPAD_DOWN: case UP_KEYCODE_DPAD_LEFT: case UP_KEYCODE_DPAD_RIGHT:
         if ((mode == M_BOOSTS || mode == M_NAV) && !mouse)
@@ -772,12 +785,12 @@ int subway_key(int keycode, int down)
         if (mode == M_NAV && !mouse) { take = 1; act = keycode == UP_KEYCODE_BUTTON_L2 ? ACT_GN_L : ACT_GN_R; }
         break;
     case UP_KEYCODE_BUTTON_SELECT:
-        if (mode == M_FRONT) { take = 1; pointer_tap(612 / 640.f, 24 / 480.f); fprintf(stderr, "[subway] Select: settings\n"); }
+        if (mode == M_FRONT) { take = 1; if (ft_has[3]) tap_center(ft_r[3]); else pointer_tap(612 / 640.f, 24 / 480.f); fprintf(stderr, "[subway] Select: settings\n"); }
         else if (mode == M_PAUSE && pz_has[2]) { take = 1; pointer_tap((pz_r[2][0] + pz_r[2][2]) / 2 / scr_w, (pz_r[2][1] + pz_r[2][3]) / 2 / scr_h); fprintf(stderr, "[subway] Select: settings (pause)\n"); }
         break;
     case UP_KEYCODE_BUTTON_Y:
-        if (mode == M_GAMEOVER) { take = 1; pointer_tap(282 / 640.f, 437 / 480.f); fprintf(stderr, "[subway] Y: Boosts\n"); }
-        else if (mode == M_FRONT) { take = 1; pointer_tap(340 / 640.f, 450 / 480.f); fprintf(stderr, "[subway] Y: Me\n"); }
+        if (mode == M_GAMEOVER) { take = 1; if (go_has[2]) tap_center(go_r[2]); else pointer_tap(282 / 640.f, 437 / 480.f); fprintf(stderr, "[subway] Y: Boosts\n"); }
+        else if (mode == M_FRONT) { take = 1; if (ft_has[1]) tap_center(ft_r[1]); else pointer_tap(340 / 640.f, 450 / 480.f); fprintf(stderr, "[subway] Y: Me\n"); }
         else if (mode == M_RUN && pw_on[0]) { take = 1; act = ACT_PW1; }
         break;
     }
@@ -1331,6 +1344,7 @@ static void resolve_menus(void *img, void *ue)
     if ((k = I.class_from_name(img, "UI.Screens", "CharacterScreen")))
     { f_cs_select = I.field(k, "_characterSelectButton"); f_cs_shifter = I.field(k, "_characterThemeShifter"); }
     if ((k = I.class_from_name(img, "", "UIRect"))) f_rect_upd = I.field(k, "updateAnchors");
+    resolve_b19(img, ue);
     if ((k = I.class_from_name(img, "", "UILabel"))) m_lab_getov = I.method(k, "get_overflowMethod", 0);
     if ((k = I.class_from_name(img, "", "TutorialEvent"))) { t_tut = type_of(k); f_tut_text = I.field(k, "text"); }
     if ((k = I.class_from_name(img, "", "ShopFooter")))
@@ -1475,6 +1489,8 @@ static void hide_go(void *go, const char *what)
 }
 
 // the settings without Facebook, Kiloo's support and its web address; the privacy note without "Leave"
+static int saver_row(void *table);
+static int saver_tap(void *col);
 static int screen_fixes(void)
 {
     int n = 0;
@@ -1487,6 +1503,7 @@ static int screen_fixes(void)
         void *ci = ofield(g_root, f_sp_contact);                // a Transform
         if (ci && active(go_of(ci))) { hide_go(go_of(ci), "contact info"); n++; }
         void *table = ofield(g_root, f_sp_table);
+        n += saver_row(table);
         if (n && table) call(U.table_repos, table);
     }
     if (g_kind == K_PRIVACY && f_pp_yes)
@@ -1912,6 +1929,7 @@ static void nav_action(int a)
     {
         float r[4];
         void *c = T[gsel].col;
+        if (saver_tap(c)) return;
         if (!coll_rect(c, r, NULL)) memcpy(r, T[gsel].r, sizeof r);
         tap_at(r, T[gsel].name);
         g_t_scan2 = t + 0.4;
@@ -1977,6 +1995,7 @@ int subway_remap(int keycode)
 
 /* ---- build 14: the pause screen and the run's two boosts on the pad --------------------------------- */
 // pause: A resumes, B goes home, SELECT opens the settings; where its three buttons are, twice a second
+static int button_for_label(void *root, void *label, float *out);
 static void pause_tick(int fresh)
 {
     static double tp;
@@ -1992,16 +2011,11 @@ static void pause_tick(int fresh)
         void *lab = scr ? ofield(scr, f_pz[i]) : NULL;
         pz_has[i] = lab && active(go_of(lab)) && widget_rect(lab, &x0, &y0, &x1, &y1) && x1 - x0 > 4;
         if (!pz_has[i]) continue;
-        float cx = (x0 + x1) / 2, ty, k = scr_h / 480.f;
-        if (i == 0) { ty = (y0 + y1) / 2; icons[ni++] = (struct icon){ (short)(x1 + 28 * k), (short)(y1 + 7 * k), 'A' }; }
-        else
-        {   // the button: above its label, as on the game over screen
-            ty = y0 - 28 * k;
-            if (ic[i] == 's') icons[ni++] = (struct icon){ (short)(cx + 30 * k), (short)(y0 - 7 * k), 's' };
-            else icons[ni++] = (struct icon){ (short)(cx + 26 * k), (short)(y0 - 11 * k), ic[i] };
-        }
-        // the tap point, as a 2 px box around it
-        pz_r[i][0] = cx - 1; pz_r[i][2] = cx + 1; pz_r[i][1] = ty - 1; pz_r[i][3] = ty + 1;
+        float b[4];
+        if (!button_for_label(scr, lab, b)) { b[0] = x0; b[1] = y0; b[2] = x1; b[3] = y1; }
+        memcpy(pz_r[i], b, sizeof b);
+        icons[ni++] = ic[i] == 's' ? (struct icon){ (short)((b[0] + b[2]) / 2), (short)(b[3] + 9), 's' }
+                                   : (struct icon){ (short)(b[2] - 6), (short)(b[3] - 6), ic[i] };
     }
     n_icons = ni;
     if (fresh) fprintf(stderr, "[subway] pause: resume %d (%.0f,%.0f-%.0f,%.0f) home %d (%.0f,%.0f-%.0f,%.0f) settings %d (%.0f,%.0f-%.0f,%.0f)\n",
@@ -2060,41 +2074,35 @@ static int obj_px(void *comp, float *p)
     return 1;
 }
 
-// Y (Me) with the bottom center, SELECT with the top right, X (shop, its bottom left) with the bottom right.
-// Each icon is where it was measured on the settled screen, moved as far as its group has moved from
-// where it settles; until the settled place is known (the game's first slide-in) the icons wait.
+// the front screen's buttons, where they really are (any screen size): Play, Me, Shop, Settings
 static void front_icons(int fresh)
 {
-    static const short base[3][2] = { { 372, 462 }, { 611, 54 }, { 536, 466 } };
-    static const char ch[3] = { 'Y', 's', 'X' };
-    static float ref[3][2], last[3][2];
-    static int has_ref[3], still[3];
+    static double t0, tl;
+    double t = now();
+    if (fresh) t0 = t;
+    if (!fresh && t - tl < (t - t0 < 2.0 ? 0.1 : 0.5)) return;     // often while the menu slides in
+    tl = t;
     void *scr = cached_screen("FrontUI");
+    if (!scr) return;
+    void *c = f_fs_start ? ofield(scr, f_fs_start) : NULL;            // a Collider
+    float r[4];
+    ft_has[0] = c && coll_rect(c, r, NULL); if (ft_has[0]) memcpy(ft_r[0], r, sizeof r);
+    void *me = f_fs_me ? ofield(scr, f_fs_me) : NULL;
+    ft_has[1] = me && button_for_label(scr, me, r); if (ft_has[1]) memcpy(ft_r[1], r, sizeof r);
+    void *sh = f_fs_shop ? ofield(scr, f_fs_shop) : NULL;
+    ft_has[2] = sh && rect_of_comp(sh, r); if (ft_has[2]) memcpy(ft_r[2], r, sizeof r);
+    void *st = f_fs_settings ? ofield(scr, f_fs_settings) : NULL;
+    ft_has[3] = st && rect_of_comp(st, r); if (ft_has[3]) memcpy(ft_r[3], r, sizeof r);
     int ni = 0;
-    for (int i = 0; i < 3; i++)
-    {
-        float p[2];
-        void *a = scr ? ofield(scr, f_fs_anchor[i]) : NULL;
-        if (a && integer(U.tr_count, call(U.comp_tr, a), 0) > 0) { int z = 0; a = call1(U.tr_child, call(U.comp_tr, a), &z); }
-        if (!a || !obj_px(a, p))
-        {   // nothing to follow: where it settles
-            icons[ni++] = (struct icon){ (short)(base[i][0] * scr_w / 640), (short)(base[i][1] * scr_h / 480), ch[i] };
-            continue;
-        }
-        int moved = fresh || fabsf(p[0] - last[i][0]) > 0.5f || fabsf(p[1] - last[i][1]) > 0.5f;
-        last[i][0] = p[0]; last[i][1] = p[1];
-        still[i] = moved ? 0 : still[i] + 1;
-        int on = p[0] >= 0 && p[0] <= scr_w && p[1] >= 0 && p[1] <= scr_h;
-        if (!has_ref[i] && still[i] >= 3 && on)
-        {
-            has_ref[i] = 1; ref[i][0] = p[0]; ref[i][1] = p[1];
-            fprintf(stderr, "[subway] front: anchor %d settles at %.1f,%.1f\n", i, p[0], p[1]);
-        }
-        if (!has_ref[i]) continue;
-        icons[ni++] = (struct icon){ (short)(base[i][0] * scr_w / 640 + p[0] - ref[i][0]),
-                                     (short)(base[i][1] * scr_h / 480 + p[1] - ref[i][1]), ch[i] };
-    }
+    float k = scr_h / 480.f;
+    if (ft_has[1]) icons[ni++] = (struct icon){ (short)(ft_r[1][2] - 8 * k), (short)(ft_r[1][3] - 12 * k), 'Y' };
+    else icons[ni++] = (struct icon){ (short)(372 * scr_w / 640), (short)(462 * k), 'Y' };
+    if (ft_has[3]) icons[ni++] = (struct icon){ (short)((ft_r[3][0] + ft_r[3][2]) / 2), (short)(ft_r[3][3] + 9), 's' };
+    else icons[ni++] = (struct icon){ (short)(611 * scr_w / 640), (short)(54 * k), 's' };
+    if (ft_has[2]) icons[ni++] = (struct icon){ (short)(ft_r[2][0] + 10 * k), (short)(ft_r[2][3] - 12 * k), 'X' };
+    else icons[ni++] = (struct icon){ (short)(536 * scr_w / 640), (short)(466 * k), 'X' };
     n_icons = ni;
+    if (fresh) fprintf(stderr, "[subway] front: play %d me %d shop %d settings %d\n", ft_has[0], ft_has[1], ft_has[2], ft_has[3]);
 }
 
 /* ---- build 17 -------------------------------------------------------------------------------------- */
@@ -2138,4 +2146,298 @@ static void tutorial_texts(void)
         done++;
     }
     if (n) fprintf(stderr, "[subway] tutorial: %d hints, %d for the pad\n", n, done);
+}
+
+/* ---- build 19: buttons where they really are; the battery saver in the settings ------------------- */
+static void *t_musicbtn, *t_privbtn, *t_sprite, *t_localize, *f_mb_label, *f_mb_off, *m_inst, *m_setparent, *m_sibling,
+            *m_getsibling, *m_destroy, *m_setname, *m_label_settext, *m_beh_enable, *m_sp_name, *m_sp_setname, *m_sp_atlas,
+            *m_atlas_list, *f_sd_name, *f_tbl_sorting, *f_go_lab[3], *f_sm_lab;
+static int saver_on, fps_base;
+static void *saver_col_go;
+
+static void resolve_b19(void *img, void *ue)
+{
+    void *k;
+    if ((k = I.class_from_name(img, "", "MusicButton"))) { t_musicbtn = type_of(k); f_mb_label = I.field(k, "musicLabel"); f_mb_off = I.field(k, "iconOff"); }
+    if ((k = I.class_from_name(img, "", "PrivacyPolicyButton"))) t_privbtn = type_of(k);
+    if ((k = I.class_from_name(img, "", "UILocalize"))) t_localize = type_of(k);
+    if ((k = I.class_from_name(img, "", "UISprite"))) { t_sprite = type_of(k); m_sp_name = I.method(k, "get_spriteName", 0); m_sp_setname = I.method(k, "set_spriteName", 1); m_sp_atlas = I.method(k, "get_atlas", 0); }
+    if ((k = I.class_from_name(img, "", "UIAtlas"))) m_atlas_list = I.method(k, "get_spriteList", 0);
+    if ((k = I.class_from_name(img, "", "UISpriteData"))) f_sd_name = I.field(k, "name");
+    if ((k = I.class_from_name(img, "", "UILabel"))) m_label_settext = I.method(k, "set_text", 1);
+    if ((k = I.class_from_name(img, "", "UITable"))) f_tbl_sorting = I.field(k, "sorting");
+    if ((k = I.class_from_name(img, "", "FrontScreen")))
+    { f_fs_start = I.field(k, "startButtonCollider"); f_fs_me = I.field(k, "meTopLabel"); f_fs_shop = I.field(k, "_guidelineButtonShop"); f_fs_settings = I.field(k, "settingsGo"); }
+    if ((k = I.class_from_name(img, "", "GameOverScreen")))
+    { f_go_lab[0] = I.field(k, "playButtonLabel"); f_go_lab[1] = I.field(k, "homeButtonLabel"); f_go_lab[2] = I.field(k, "boostsButtonLabel"); }
+    if ((k = I.class_from_name(img, "", "SaveMePopup"))) f_sm_lab = I.field(k, "saveMeButtonLabel");
+    if ((k = I.class_from_name(img, "", "IngameScreen"))) f_ig_pause = I.field(k, "pauseButton");
+    void *ob = ue ? I.class_from_name(ue, "UnityEngine", "Object") : NULL;
+    void *tr = ue ? I.class_from_name(ue, "UnityEngine", "Transform") : NULL;
+    void *be = ue ? I.class_from_name(ue, "UnityEngine", "Behaviour") : NULL;
+    m_inst = method_sig(ob, "UnityEngine.Object:Instantiate(UnityEngine.Object)");
+    m_destroy = method_sig(ob, "UnityEngine.Object:Destroy(UnityEngine.Object)");
+    if (ob) m_setname = I.method(ob, "set_name", 1);
+    m_setparent = method_sig(tr, "UnityEngine.Transform:SetParent(UnityEngine.Transform,bool)");
+    if (tr) { m_sibling = I.method(tr, "SetSiblingIndex", 1); m_getsibling = I.method(tr, "GetSiblingIndex", 0); }
+    if (be) m_beh_enable = I.method(be, "set_enabled", 1);
+    fprintf(stderr, "[subway] build 19: instantiate %s, setparent %s, music row %s, front %s\n", m_inst ? "yes" : "no",
+            m_setparent ? "yes" : "no", t_musicbtn && f_mb_label ? "yes" : "no", f_fs_start && f_fs_me ? "yes" : "no");
+    saver_init();
+}
+
+// a component's place: its own collider (or one under it), else its widgets
+static int rect_of_comp(void *comp, float *r)
+{
+    if (!comp) return 0;
+    void *cs = children(comp, t_collider);
+    if (arr_len(cs) && coll_rect(arr_at(cs, 0), r, NULL)) return 1;
+    return tr_rect(call(U.comp_tr, comp), r);
+}
+
+// the button a label belongs to: the collider under the label's middle, else the one just above it
+static int button_for_label(void *root, void *label, float *out)
+{
+    float x0, y0, x1, y1;
+    if (!root || !label || !widget_rect(label, &x0, &y0, &x1, &y1)) return 0;
+    float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, k = scr_h / 480.f;
+    void *cs = children(call(U.comp_tr, root), t_collider);
+    int best = -1, above = -1;
+    float ba = 1e12f, bd = 1e9f, r[4], br[4], ar[4];
+    for (int i = 0; i < arr_len(cs); i++)
+    {
+        void *c = arr_at(cs, i);
+        if (!active(go_of(c)) || !coll_rect(c, r, NULL)) continue;
+        float area = (r[2] - r[0]) * (r[3] - r[1]);
+        if (area > scr_w * scr_h * 0.35f || r[2] - r[0] > 180 * k || r[3] - r[1] > 120 * k) continue;   // a bar or panel, not a button
+        if (cx >= r[0] && cx <= r[2] && cy >= r[1] && cy <= r[3]) { if (area < ba) { ba = area; best = i; memcpy(br, r, sizeof r); } }
+        else if (cx >= r[0] && cx <= r[2] && r[3] <= y0 + 4 * k && y0 - r[3] < 50 * k)
+        { float d = y0 - r[3]; if (d < bd) { bd = d; above = i; memcpy(ar, r, sizeof r); } }
+    }
+    if (best >= 0) { memcpy(out, br, sizeof br); return 1; }
+    if (above >= 0) { memcpy(out, ar, sizeof ar); return 1; }
+    return 0;
+}
+
+static void gameover_tick(int fresh)
+{
+    static double tl;
+    double t = now();
+    if (!fresh && t - tl < 0.3) return;
+    tl = t;
+    void *scr = cached_screen("GameoverUI");
+    static const char ic[3] = { 'A', 'B', 'Y' };
+    static const short fx[3] = { 465, 231, 309 };
+    int ni = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        void *lab = scr && f_go_lab[i] ? ofield(scr, f_go_lab[i]) : NULL;
+        go_has[i] = lab && button_for_label(scr, lab, go_r[i]);
+        if (fresh && go_has[i]) fprintf(stderr, "[subway] game over %c: %.0f,%.0f-%.0f,%.0f\n", ic[i], go_r[i][0], go_r[i][1], go_r[i][2], go_r[i][3]);
+        if (go_has[i]) icons[ni++] = (struct icon){ (short)(go_r[i][2] - 6), (short)(go_r[i][3] - 6), ic[i] };
+        else icons[ni++] = (struct icon){ (short)(fx[i] * scr_w / 640), (short)(454 * scr_h / 480), ic[i] };
+    }
+    n_icons = ni;
+    if (fresh) fprintf(stderr, "[subway] game over: play %d home %d boosts %d\n", go_has[0], go_has[1], go_has[2]);
+}
+
+static void saveme_tick(int fresh)
+{
+    static double tl;
+    double t = now();
+    if (!fresh && t - tl < 0.5) return;
+    tl = t;
+    void *scr = cached_screen("SaveMePopup");
+    void *lab = scr && f_sm_lab ? ofield(scr, f_sm_lab) : NULL;
+    float r[4];
+    if (lab && button_for_label(scr, lab, r)) icons[0] = (struct icon){ (short)((r[0] + r[2]) / 2), (short)((r[1] + r[3]) / 2 + 14), 'X' };
+    else icons[0] = (struct icon){ (short)(318 * scr_w / 640), (short)(276 * scr_h / 480), 'X' };
+    n_icons = 1;
+}
+
+/* the battery saver: 30 fps instead of 45, kept in battery_saver beside ua_host until turned off */
+void framerate_force(int fps);
+static void saver_apply(void)
+{
+    int f = saver_on ? 30 : fps_base > 0 ? fps_base : 45;
+    fps_want = f;
+    framerate_force(f);
+    fprintf(stderr, "[subway] battery saver %s: %d fps\n", saver_on ? "on" : "off", f);
+}
+
+static void saver_init(void)
+{
+    fps_base = getenv("UA_FRAME_RATE") ? atoi(getenv("UA_FRAME_RATE")) : 45;
+    if (fps_base <= 30) fps_base = 45;                          // the old saver setting (30) counts as on
+    saver_on = access("battery_saver", F_OK) == 0 || (getenv("UA_FRAME_RATE") && atoi(getenv("UA_FRAME_RATE")) == 30);
+    if (saver_on) saver_apply();
+}
+
+static void saver_texts(void *row)
+{
+    if (!row) return;
+    void *labs = children(row, t_label);
+    for (int i = 0; i < arr_len(labs); i++)
+    {
+        void *l = arr_at(labs, i);
+        char tx[64];
+        cstr(call(m_label_text, l), tx, sizeof tx);
+        char lo[64];
+        snprintf(lo, sizeof lo, "%s", tx);
+        lower(lo);
+        int desc = strstr(lo, "affects") || strstr(lo, "only") || strstr(lo, "longer") || strlen(tx) > 22;
+        const char *nt = !desc ? (saver_on ? "Battery Saver: ON" : "Battery Saver: OFF") : "30 fps, for a longer battery life";
+        if (strcmp(tx, nt)) call1(m_label_settext, l, mstr(nt));
+    }
+    void *sps = children(row, t_sprite);
+    for (int i = 0; i < arr_len(sps); i++)
+    {
+        char nm[48];
+        cstr(call(m_sp_name, arr_at(sps, i)), nm, sizeof nm);
+        lower(nm);
+        if (strstr(nm, "off") || strstr(nm, "cross") || strstr(nm, "disable"))
+        { uint8_t en = !saver_on; call1(m_beh_enable, arr_at(sps, i), &en); }
+    }
+}
+
+// a sprite of the settings' atlas that suits a battery saver (the first name that fits, in this order)
+static void saver_icon(void *row)
+{
+    void *sps = children(row, t_sprite);
+    void *icon = NULL, *atlas = NULL;
+    for (int i = 0; i < arr_len(sps); i++)
+    {
+        char nm[48];
+        cstr(call(m_sp_name, arr_at(sps, i)), nm, sizeof nm);
+        fprintf(stderr, "[subway] saver row sprite %d: '%s'\n", i, nm);
+        lower(nm);
+        if (strstr(nm, "music") || strstr(nm, "note")) { icon = arr_at(sps, i); atlas = call(m_sp_atlas, icon); }
+    }
+    if (!icon || !atlas || !m_atlas_list || !f_sd_name) return;
+    void *list = call(m_atlas_list, atlas);
+    if (!list) return;
+    void *arr = *(void **)((char *)list + 8);
+    int n = *(int *)((char *)list + 12);
+    static const char *const want[] = { "battery", "energy", "power", "bolt", "lightning", "flash", "stopwatch", "clock", "timer", "speed", "boost", NULL };
+    char pick[64] = "";
+    for (int w = 0; want[w] && !pick[0]; w++)
+        for (int i = 0; i < n && !pick[0]; i++)
+        {
+            char nm[64], lo[64];
+            cstr(ofield(arr_at(arr, i), f_sd_name), nm, sizeof nm);
+            snprintf(lo, sizeof lo, "%s", nm);
+            lower(lo);
+            if (strstr(lo, want[w]) && !strstr(lo, "off")) snprintf(pick, sizeof pick, "%s", nm);
+        }
+    {   // the atlas's names, for picking by hand later
+        char line[600] = "";
+        for (int i = 0; i < n; i++)
+        {
+            char nm[64];
+            cstr(ofield(arr_at(arr, i), f_sd_name), nm, sizeof nm);
+            if (strlen(line) + strlen(nm) + 2 > sizeof line - 1) { fprintf(stderr, "[subway] atlas: %s\n", line); line[0] = 0; }
+            strcat(line, nm); strcat(line, " ");
+        }
+        if (line[0]) fprintf(stderr, "[subway] atlas: %s\n", line);
+    }
+    fprintf(stderr, "[subway] saver icon: %s\n", pick[0] ? pick : "(none fits; the music one stays)");
+    if (pick[0]) call1(m_sp_setname, icon, mstr(pick));
+}
+
+// the table's row that holds a component of this type (the table's direct child above it)
+static void *row_of(void *ttr, void *type)
+{
+    void *cs = children(ttr, type);
+    if (!arr_len(cs)) return NULL;
+    void *tr = call(U.comp_tr, arr_at(cs, 0));
+    for (int up = 0; tr && up < 8; up++)
+    {
+        void *p = call(U.tr_parent, tr);
+        if (p == ttr) return tr;
+        tr = p;
+    }
+    return NULL;
+}
+
+static int saver_row(void *table)
+{
+    if (!table || !m_inst || !m_setparent || !t_musicbtn || !t_privbtn) return 0;
+    void *ttr = call(U.comp_tr, table);
+    int cnt = integer(U.tr_count, ttr, 0);
+    for (int i = 0; i < cnt; i++)
+    {   // already there (this popup was opened before)
+        void *c = call1(U.tr_child, ttr, &i);
+        char nm[48];
+        name_of(go_of(c), nm, sizeof nm);
+        void *cc = children(c, t_collider);
+        char cn[48] = "";
+        if (arr_len(cc)) name_of(go_of(arr_at(cc, 0)), cn, sizeof cn);
+        if (strstr(nm, "batterysaver") || strstr(cn, "batterysaver")) { void *cs = children(c, t_collider); saver_col_go = arr_len(cs) ? go_of(arr_at(cs, 0)) : NULL; saver_texts(c); return 0; }
+    }
+    void *music = row_of(ttr, t_musicbtn), *priv = row_of(ttr, t_privbtn);
+    if (!music || !priv) { fprintf(stderr, "[subway] saver: rows not found (music %p privacy %p)\n", music, priv); return 0; }
+    void *clone = call1(m_inst, NULL, go_of(music));
+    void *ctr = clone ? call(U.go_tr, clone) : NULL;
+    if (!ctr) return 0;
+    uint8_t no = 0;
+    void *exc = NULL, *args[2] = { ttr, &no };
+    I.invoke(m_setparent, ctr, args, &exc);
+    // its own scripts away: the music toggle and any localizer that would put the texts back
+    void *mb = children(ctr, t_musicbtn);
+    for (int i = 0; i < arr_len(mb); i++) call1(m_destroy, NULL, arr_at(mb, i));
+    void *lz = t_localize ? children(ctr, t_localize) : NULL;
+    for (int i = 0; i < arr_len(lz); i++) call1(m_destroy, NULL, arr_at(lz, i));
+    // its place: just before the privacy row (by order, and by name when the table sorts by name)
+    int pi = integer(m_getsibling, priv, cnt);
+    call1(m_sibling, ctr, &pi);
+    char pn[48];
+    name_of(go_of(priv), pn, sizeof pn);
+    int sorting = 0;
+    if (f_tbl_sorting && I.field_get) I.field_get(table, f_tbl_sorting, &sorting);
+    if (sorting == 1)
+    {   // alphabetic: the clone takes the privacy row's name, and that row goes just after it
+        char nn[64];
+        call1(m_setname, clone, mstr(pn));
+        snprintf(nn, sizeof nn, "%s~", pn);
+        call1(m_setname, go_of(priv), mstr(nn));
+        // and the clone is still known by a child named for it
+    }
+    else call1(m_setname, clone, mstr("batterysaver"));
+    void *cs = children(ctr, t_collider);
+    saver_col_go = arr_len(cs) ? go_of(arr_at(cs, 0)) : NULL;
+    if (saver_col_go && sorting == 1) call1(m_setname, saver_col_go, mstr("batterysaver"));
+    saver_icon(ctr);
+    saver_texts(ctr);
+    fprintf(stderr, "[subway] saver: row added before '%s' (table sorting %d)\n", pn, sorting);
+    return 1;
+}
+
+static int saver_tap(void *col)
+{
+    if (!col || !saver_col_go || go_of(col) != saver_col_go) return 0;
+    saver_on = !saver_on;
+    if (saver_on) { FILE *f = fopen("battery_saver", "w"); if (f) { fputs("on\n", f); fclose(f); } }
+    else unlink("battery_saver");
+    saver_apply();
+    void *tr = call(U.go_tr, saver_col_go);
+    for (int up = 0; tr && up < 6; up++)
+    {   // the row: the collider's ancestor right under the table
+        void *p = call(U.tr_parent, tr);
+        void *pp = p ? call(U.tr_parent, p) : NULL;
+        char nm[48];
+        name_of(pp ? go_of(pp) : NULL, nm, sizeof nm);
+        if (!p) break;
+        tr = p;
+        (void)nm;
+    }
+    saver_texts(call(U.go_tr, saver_col_go));
+    return 1;
+}
+
+// the pause button of the run (a GameObject), for START
+static void pb_measure(void)
+{
+    void *ig = cached_screen("IngameUI");
+    void *pbn = ig && f_ig_pause ? ofield(ig, f_ig_pause) : NULL;
+    pb_has = pbn && rect_of_comp(call(U.go_tr, pbn), pb_r);
 }

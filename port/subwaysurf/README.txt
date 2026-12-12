@@ -28,7 +28,8 @@ CONTROLS
   Facebook: the login rewards are already given; the login buttons and popups are hidden.
   The coin store (real money) and "Earn coins" offers are hidden.
 
-FPS: locked at 45. Battery saver (30 fps): create ports/subwaysurf/port.env with
+FPS: locked at 45. Battery saver (30 fps): in the game's Settings, "Battery Saver" (above Privacy Policy),
+  kept until you turn it off. The old way still works: ports/subwaysurf/port.env with
   export SS_SAVER=1
 
 OPTIONS (port.env, optional)

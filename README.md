@@ -1,4 +1,4 @@
-# SUBWAY SUR36S (v0.2 beta)
+# SUBWAY SUR36S (v1.0)
 
 Subway Surfers 1.78 running natively on R36S handhelds (and clones) through PortMaster, with full
 console controls: no touch screen and no mouse needed.
