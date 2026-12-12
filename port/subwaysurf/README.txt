@@ -43,7 +43,7 @@ To reinstall from an APK: delete ports/subwaysurf/.ready and put the APK in game
 PLATFORM
   platform.txt says which system this folder was built for: darkos, or archr.
   Arch R: needs the system's 32-bit (armhf) libraries; the launcher finds the 32-bit loader in
-  /usr/lib32 when /lib has none. Tested by a friend, including on a higher-resolution screen: send logs/log.txt if it fails.
+  /usr/lib32 when /lib has none. Tested by a kind contributor, including on a higher-resolution screen: send logs/log.txt if it fails.
 
 FILES
   ua_host          loader + fake Android/JNI (portmaster-unity, armhf, glibc 2.36), with this port's
