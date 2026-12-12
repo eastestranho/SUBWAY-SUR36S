@@ -1,0 +1,1 @@
+tools/splashgen usa stb_image.h e stb_image_write.h (Sean Barrett, https://github.com/nothings/stb), dominio publico ou MIT, a escolha.

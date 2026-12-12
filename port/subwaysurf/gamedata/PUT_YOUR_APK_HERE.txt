@@ -1,0 +1,1 @@
+Put your Subway Surfers 1.78.0 APK here (com.kiloo.subwaysurf, armeabi-v7a), only if you did not use the builder. On the first run it becomes ports/subwaysurf/base.apk and its libraries go to ports/subwaysurf/lib/.

@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+*.ini text eol=lf
+*.cmd text eol=crlf
+ua_host binary
+port/subwaysurf/tools/* binary
+*.png binary

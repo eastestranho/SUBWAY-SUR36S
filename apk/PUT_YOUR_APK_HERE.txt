@@ -1,0 +1,3 @@
+Put your Subway Surfers APK here (com.kiloo.subwaysurf).
+Tested on and recommended: version 1.78.0 (armeabi-v7a).
+Other older/newer 32-bit (armeabi-v7a) Unity Mono versions may also build, WITH NO GUARANTEED COMPATIBILITY.
