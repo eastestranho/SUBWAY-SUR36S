@@ -16,7 +16,7 @@ Made for the R36S, it also runs on compatible devices (R36S clones and similar h
 | System | Status |
 | --- | --- |
 | dArkOS and its variants (dArkOSRE, ...) | Works (tested on an R36S, 640x480) |
-| Arch R and Arch-based systems | Works (tested by a friend, including on a higher-resolution screen) |
+| Arch R and Arch-based systems | Works (tested by a kind contributor, including on a higher-resolution screen) |
 
 ## What you need
 
