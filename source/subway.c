@@ -599,6 +599,8 @@ static void do_action(int a)
 static void boosts_tick(int fresh);
 static void pause_tick(int fresh);
 static void front_icons(int fresh);
+static void tutorial_texts(void);
+static void privacy_keep(void);
 static void run_tick(int fresh);
 static int pw_on[2];
 static float pz_r[3][4];
@@ -668,7 +670,7 @@ static void subway_frame2(void)
         cstr(call(m_ui_top, ui), top, sizeof top);
         if (truth(m_ui_popup_on, ui)) cstr(call(m_ui_popup, ui), popup, sizeof popup);
     }
-    int mode = running ? M_RUN : paused && !popup[0] ? M_PAUSE
+    int mode = running ? M_RUN : paused && !popup[0] && strstr(top, "Pause") ? M_PAUSE
              : strstr(popup, "Quit") ? M_QUIT
              : strstr(popup, "Celebration") ? M_CELEB
              : strstr(popup, "SaveMe") ? M_SAVEME
@@ -695,7 +697,7 @@ static void subway_frame2(void)
     else if (mode == M_QUIT) { static double tq; if (mode != g_mode || t - tq > 0.5) { tq = t; icons_quit(cached_screen("QuitApplicationPopup")); } }
     else if (mode == M_FRONT) front_icons(mode != g_mode);
     else if (mode == M_PAUSE) pause_tick(mode != g_mode);
-    else if (mode == M_RUN) run_tick(mode != g_mode);
+    else if (mode == M_RUN) { if (mode != g_mode) tutorial_texts(); run_tick(mode != g_mode); }
     else if (mode == M_SAVEME) { static double tsm; if (mode != g_mode || t - tsm > 0.5) { tsm = t; icons_saveme(); } }
     else if (mode == M_BOOSTS) boosts_tick(mode != g_mode);
     else if (mode == M_NAV) { const char *nm = popup[0] ? popup : top; nav_tick(mode != g_mode || strcmp(nm, g_navname), nm); }
@@ -707,7 +709,7 @@ static void subway_frame2(void)
     pointer_set_nav(mode != M_RUN && mode != M_NONE ? subway_nav : NULL);   // the pad's swipes only in the run
     if (mode != g_mode)
     {
-        int on = mode == M_OTHER;
+        int on = 0; (void)paused;
         if (g_mode != M_NONE || !on) pointer_request(on);
         fprintf(stderr, "[subway] mode %s: pointer %s\n", mode_name[mode], on ? "on" : "off");
         g_mode = mode;
@@ -1293,10 +1295,11 @@ static void *m_children, *m_coll_bounds, *m_label_text;
 static void *t_collider, *t_scrollview, *t_label, *t_awardcell, *t_shifter_btn;
 static void *f_cs_select, *f_cs_shifter, *f_aw_collect, *f_bs_select, *f_bs_shifter, *g_f_select, *g_f_shifter;
 static void *m_lab_maxlines;
+static void *f_rect_upd, *m_lab_getov, *t_tut, *f_tut_text;
 static void *f_pz[3], *m_sp_inst, *m_sp_click, *m_sp_act[2], *f_sp_btn[2];
 static void *f_sp_fbin, *f_sp_fbout, *f_sp_support, *f_sp_contact, *f_sp_topRun, *f_sp_messages, *f_sp_table;
 static void *f_pp_yes, *f_pp_desc, *f_pp_sub, *m_lab_overflow, *m_w_width, *m_w_setwidth;
-static int pp_fixed;
+static int pp_fixed, pp_resets, pp_fs;
 static float pp_est;
 static void *m_lab_fsize, *m_lab_setfsize, *m_w_pivot, *m_w_height, *m_w_setheight, *m_tr_setpos, *t_widget;
 
@@ -1327,6 +1330,9 @@ static void resolve_menus(void *img, void *ue)
     void *k;
     if ((k = I.class_from_name(img, "UI.Screens", "CharacterScreen")))
     { f_cs_select = I.field(k, "_characterSelectButton"); f_cs_shifter = I.field(k, "_characterThemeShifter"); }
+    if ((k = I.class_from_name(img, "", "UIRect"))) f_rect_upd = I.field(k, "updateAnchors");
+    if ((k = I.class_from_name(img, "", "UILabel"))) m_lab_getov = I.method(k, "get_overflowMethod", 0);
+    if ((k = I.class_from_name(img, "", "TutorialEvent"))) { t_tut = type_of(k); f_tut_text = I.field(k, "text"); }
     if ((k = I.class_from_name(img, "", "ShopFooter")))
     { t_footer = type_of(k); f_ft_earn = I.field(k, "earnCoinsButtonLabel"); f_ft_store = I.field(k, "storeButtonLabel"); f_ft_menu = I.field(k, "menuButtonLabel"); }
     if ((k = I.class_from_name(img, "", "FrontScreen")))
@@ -1501,6 +1507,8 @@ static int screen_fixes(void)
             int resize = 3, nolimit = 0;                       // ResizeHeight, any number of lines
             call1(m_lab_maxlines, desc, &nolimit);
             call1(m_lab_overflow, desc, &resize);
+            pp_fs = nfs;
+            if (f_rect_upd && I.field_set) { int zero = 0; I.field_set(desc, f_rect_upd, &zero); }   // anchors: only when enabled
             fprintf(stderr, "[subway] privacy note: %.0f,%.0f-%.0f,%.0f width %d font %d -> %d\n", x0, y0, x1, y1, w, fs, nfs);
             pp_fixed = 1;
         }
@@ -1795,6 +1803,7 @@ static void nav_refresh(void)
 static void nav_tick(int fresh, const char *name)
 {
     double t = now();
+    if (!fresh && g_kind == K_PRIVACY && pp_fixed) privacy_keep();
     if (fresh)
     {
         snprintf(g_navname, sizeof g_navname, "%s", name);
@@ -1803,7 +1812,7 @@ static void nav_tick(int fresh, const char *name)
         g_f_select = board ? f_bs_select : f_cs_select; g_f_shifter = board ? f_bs_shifter : f_cs_shifter;
         g_kind = strstr(name, "Character") || board ? K_CHAR : strstr(name, "Award") ? K_AWARDS : strstr(name, "Settings") ? K_SETTINGS
                : strstr(name, "Privacy") ? K_PRIVACY : K_GENERIC;
-        pp_fixed = 0;
+        pp_fixed = 0; pp_resets = 0;
         nT = 0; gsel = -1; g_sel_col = NULL; chr_mode = 0; g_theme = -1; g_pending_dir = 0; aw_has = 0; chr_has_sel = 0;
         n_frames = 0; n_icons = 0;
         g_t_entry = t; g_t_scan = 0; g_t_scan2 = t + 0.35;
@@ -1974,7 +1983,7 @@ static void pause_tick(int fresh)
     double t = now();
     if (!fresh && t - tp < 0.5) return;
     tp = t;
-    void *scr = cached_screen(g_top[0] ? g_top : "PauseUI");
+    void *scr = cached_screen("PauseUI");
     int ni = 0;
     static const char ic[3] = { 'A', 'B', 's' };
     for (int i = 0; i < 3; i++)
@@ -1983,12 +1992,21 @@ static void pause_tick(int fresh)
         void *lab = scr ? ofield(scr, f_pz[i]) : NULL;
         pz_has[i] = lab && active(go_of(lab)) && widget_rect(lab, &x0, &y0, &x1, &y1) && x1 - x0 > 4;
         if (!pz_has[i]) continue;
-        pz_r[i][0] = x0; pz_r[i][1] = y0; pz_r[i][2] = x1; pz_r[i][3] = y1;
-        if (ic[i] == 's') icons[ni++] = (struct icon){ (short)((x0 + x1) / 2), (short)(y1 + 12), 's' };
-        else icons[ni++] = (struct icon){ (short)(x1 + 6), (short)(y1 + 2), ic[i] };
+        float cx = (x0 + x1) / 2, ty, k = scr_h / 480.f;
+        if (i == 0) { ty = (y0 + y1) / 2; icons[ni++] = (struct icon){ (short)(x1 + 28 * k), (short)(y1 + 7 * k), 'A' }; }
+        else
+        {   // the button: above its label, as on the game over screen
+            ty = y0 - 28 * k;
+            if (ic[i] == 's') icons[ni++] = (struct icon){ (short)(cx + 30 * k), (short)(y0 - 7 * k), 's' };
+            else icons[ni++] = (struct icon){ (short)(cx + 26 * k), (short)(y0 - 11 * k), ic[i] };
+        }
+        // the tap point, as a 2 px box around it
+        pz_r[i][0] = cx - 1; pz_r[i][2] = cx + 1; pz_r[i][1] = ty - 1; pz_r[i][3] = ty + 1;
     }
     n_icons = ni;
-    if (fresh) fprintf(stderr, "[subway] pause: resume %d home %d settings %d\n", pz_has[0], pz_has[1], pz_has[2]);
+    if (fresh) fprintf(stderr, "[subway] pause: resume %d (%.0f,%.0f-%.0f,%.0f) home %d (%.0f,%.0f-%.0f,%.0f) settings %d (%.0f,%.0f-%.0f,%.0f)\n",
+        pz_has[0], pz_r[0][0], pz_r[0][1], pz_r[0][2], pz_r[0][3], pz_has[1], pz_r[1][0], pz_r[1][1], pz_r[1][2], pz_r[1][3],
+        pz_has[2], pz_r[2][0], pz_r[2][1], pz_r[2][2], pz_r[2][3]);
 }
 
 // the run: the score booster (blue, Y) and the headstart (yellow, B) while their buttons are out
@@ -2010,7 +2028,7 @@ static void run_tick(int fresh)
         void *cs = btn ? children(btn, t_collider) : NULL;
         float r[4];
         if (arr_len(cs) && coll_rect(arr_at(cs, 0), r, NULL) && r[2] > 0 && r[0] < scr_w)
-            icons[ni++] = (struct icon){ (short)(r[2] - 10), (short)(r[3] - 10), ic[i] };
+            icons[ni++] = (struct icon){ (short)(r[0] + 10), (short)(r[3] - 10), ic[i] };
     }
     n_icons = ni;
 }
@@ -2077,4 +2095,47 @@ static void front_icons(int fresh)
                                      (short)(base[i][1] * scr_h / 480 + p[1] - ref[i][1]), ch[i] };
     }
     n_icons = ni;
+}
+
+/* ---- build 17 -------------------------------------------------------------------------------------- */
+// the privacy note: its font, overflow and line limit back to ours whenever the game resets them
+static void privacy_keep(void)
+{
+    void *desc = ofield(g_root, f_pp_desc);
+    if (!desc || pp_fs <= 0) return;
+    int fs = integer(m_lab_fsize, desc, 0), ov = m_lab_getov ? integer(m_lab_getov, desc, 3) : 3;
+    if (fs == pp_fs && ov == 3) return;
+    int resize = 3, nolimit = 0, want = pp_fs;
+    call1(m_lab_maxlines, desc, &nolimit);
+    call1(m_lab_overflow, desc, &resize);
+    call1(m_lab_setfsize, desc, &want);
+    if (pp_resets++ < 5) fprintf(stderr, "[subway] privacy note reset by the game (font %d, overflow %d): set again\n", fs, ov);
+}
+
+// the tutorial's hints, for a pad: each hint object of the tutorial track gets a console text
+static void tutorial_texts(void)
+{
+    void *all = t_tut && f_tut_text ? find_all(t_tut) : NULL;
+    int n = arr_len(all), done = 0;
+    for (int i = 0; i < n; i++)
+    {
+        void *te = arr_at(all, i);
+        char tx[128], lo[128];
+        cstr(ofield(te, f_tut_text), tx, sizeof tx);
+        if (!tx[0] || !strncmp(tx, "Press", 5) || !strncmp(tx, "Use ", 4)) continue;
+        snprintf(lo, sizeof lo, "%s", tx);
+        lower(lo);
+        const char *nt =
+            strstr(lo, "hoverboard") || strstr(lo, "twice") || strstr(lo, "double") || strstr(lo, "board") ? "Press (A) to use the hoverboard" :
+            strstr(lo, "jump") || strstr(lo, " up") || strstr(lo, "up ") ? "Press UP (d-pad or left stick) to jump" :
+            strstr(lo, "roll") || strstr(lo, "down") ? "Press DOWN (d-pad or left stick) to roll" :
+            strstr(lo, "left") && strstr(lo, "right") ? "Use LEFT/RIGHT (d-pad or left stick) to change lanes" :
+            strstr(lo, "left") ? "Press LEFT (d-pad or left stick) to move left" :
+            strstr(lo, "right") ? "Press RIGHT (d-pad or left stick) to move right" : NULL;
+        fprintf(stderr, "[subway] tutorial hint '%s'%s%s\n", tx, nt ? " -> " : " (kept)", nt ? nt : "");
+        if (!nt || !I.field_set) continue;
+        I.field_set(te, f_tut_text, mstr(nt));
+        done++;
+    }
+    if (n) fprintf(stderr, "[subway] tutorial: %d hints, %d for the pad\n", n, done);
 }
